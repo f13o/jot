@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: jots <command> [args]\n\ncommands:\n  new      create a note from a template\n  add      index an existing note\n  mv       move/rename a note\n  ls       list indexed notes\n  prune    remove stale entries from the index\n  reindex  re-index notes at a given path")
+		fmt.Fprintln(os.Stderr, "usage: jots <command> [args]\n\ncommands:\n  new      create a note from a template\n  add      index an existing note\n  mv       move/rename a note\n  ls       list indexed notes (-p projects, -t tags, -re pattern)\n  prune    remove stale entries from the index\n  reindex  re-index notes at a given path")
 		os.Exit(1)
 	}
 
@@ -76,16 +77,30 @@ func cmdNew(args []string) {
 	outPath := resolveFilename(*outputDir, slug)
 	absPath, _ := filepath.Abs(outPath)
 
+	tags, err := parseTags(result)
+	if err != nil {
+		fatal("%s: %v", outPath, err)
+	}
+
 	if err := os.WriteFile(outPath, []byte(result), 0644); err != nil {
 		fatal("cannot write file: %v", err)
 	}
 
 	index := loadIndex(home)
+	info, err := os.Stat(absPath)
+	if err != nil {
+		fatal("cannot read note: %v", err)
+	}
+	warnTagSpaces(absPath, tags)
 	index = append(index, indexEntry{
-		Path:    absPath,
-		Project: project,
-		Title:   title,
-		Created: now.Format("2006-01-02 15:04:05"),
+		Path:     absPath,
+		Project:  project,
+		Title:    title,
+		Created:  now.Format("2006-01-02 15:04:05"),
+		Root:     projectRoot(absPath),
+		Tags:     tags,
+		Modified: info.ModTime().UnixNano(),
+		Size:     info.Size(),
 	})
 	saveIndex(home, index)
 
@@ -129,11 +144,20 @@ func cmdAdd(args []string) {
 	title := strings.TrimSuffix(filepath.Base(absPath), ".md")
 
 	info, _ := os.Stat(absPath)
+	tags, err := readTags(absPath)
+	if err != nil {
+		fatal("%s: %v", absPath, err)
+	}
+	warnTagSpaces(absPath, tags)
 	index = append(index, indexEntry{
-		Path:    absPath,
-		Project: project,
-		Title:   title,
-		Created: info.ModTime().Format("2006-01-02 15:04:05"),
+		Path:     absPath,
+		Project:  project,
+		Title:    title,
+		Created:  info.ModTime().Format("2006-01-02 15:04:05"),
+		Root:     projectRoot(absPath),
+		Tags:     tags,
+		Modified: info.ModTime().UnixNano(),
+		Size:     info.Size(),
 	})
 	saveIndex(home, index)
 	fmt.Println(displayPath(absPath, home))
@@ -156,6 +180,14 @@ func cmdMv(args []string) {
 	if info, err := os.Stat(dst); err == nil && info.IsDir() {
 		dst = filepath.Join(dst, filepath.Base(src))
 	}
+	tags, err := readTags(src)
+	if err != nil {
+		fatal("%s: %v", src, err)
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		fatal("cannot read source: %v", err)
+	}
 
 	if err := os.Rename(src, dst); err != nil {
 		fatal("move failed: %v", err)
@@ -168,6 +200,11 @@ func cmdMv(args []string) {
 			index[i].Path = dst
 			index[i].Project = projectFromDir(filepath.Dir(dst), home)
 			index[i].Title = strings.TrimSuffix(filepath.Base(dst), ".md")
+			index[i].Root = projectRoot(dst)
+			index[i].Tags = tags
+			index[i].Modified = info.ModTime().UnixNano()
+			index[i].Size = info.Size()
+			warnTagSpaces(dst, tags)
 			break
 		}
 	}
@@ -178,7 +215,12 @@ func cmdMv(args []string) {
 func cmdLs(args []string) {
 	fs := flag.NewFlagSet("ls", flag.ExitOnError)
 	pattern := fs.String("re", "", "")
+	projects := fs.String("p", "", "")
+	tags := fs.String("t", "", "")
 	fs.Parse(args)
+	if len(fs.Args()) > 0 {
+		fatal("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
 
 	home, _ := os.UserHomeDir()
 	index := loadIndex(home)
@@ -192,11 +234,55 @@ func cmdLs(args []string) {
 		}
 	}
 
-	for _, e := range index {
+	projectFilter, err := parseFilter(*projects)
+	if err != nil {
+		fatal("invalid project filter: %v", err)
+	}
+	tagFilter, err := parseFilter(*tags)
+	if err != nil {
+		fatal("invalid tag filter: %v", err)
+	}
+	currentRoot := ""
+	if slices.Contains(projectFilter, ".") {
+		cwd, err := os.Getwd()
+		if err != nil {
+			fatal("cannot determine current directory: %v", err)
+		}
+		currentRoot = projectRoot(cwd)
+	}
+
+	var paths []string
+	changed := false
+	for i := range index {
+		e := &index[i]
 		if re != nil && !re.MatchString(e.Path) && !re.MatchString(e.Title) && !re.MatchString(e.Project) {
 			continue
 		}
-		fmt.Println(displayPath(e.Path, home))
+		if e.Root == "" {
+			e.Root = projectRoot(e.Path)
+			changed = true
+		}
+		if !matchesProject(e.Root, projectFilter, currentRoot) {
+			continue
+		}
+		exists, updated, err := refreshMetadata(e)
+		if err != nil {
+			fatal("%s: %v", e.Path, err)
+		}
+		changed = changed || updated
+		if !matchesTag(e.Tags, tagFilter) {
+			continue
+		}
+		if !exists && len(tagFilter) > 0 {
+			continue
+		}
+		paths = append(paths, displayPath(e.Path, home))
+	}
+	if changed {
+		saveIndex(home, index)
+	}
+	for _, path := range paths {
+		fmt.Println(path)
 	}
 }
 
@@ -262,28 +348,67 @@ func cmdPrune(args []string) {
 }
 
 type indexEntry struct {
-	Path    string `json:"path"`
-	Project string `json:"project"`
-	Title   string `json:"title"`
-	Created string `json:"created"`
+	Path     string   `json:"path"`
+	Project  string   `json:"project"`
+	Title    string   `json:"title"`
+	Created  string   `json:"created"`
+	Root     string   `json:"root,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
+	Modified int64    `json:"modified,omitempty"`
+	Size     int64    `json:"size,omitempty"`
 }
 
 func loadIndex(home string) []indexEntry {
-	path := filepath.Join(home, ".jot", "index.json")
+	path := filepath.Join(home, ".jots", "index.json")
 	data, err := os.ReadFile(path)
-	if err != nil {
+	if os.IsNotExist(err) {
 		return nil
 	}
+	if err != nil {
+		fatal("cannot read index: %v", err)
+	}
 	var index []indexEntry
-	json.Unmarshal(data, &index)
+	if err := json.Unmarshal(data, &index); err != nil {
+		fatal("invalid index: %v", err)
+	}
 	return index
 }
 
 func saveIndex(home string, index []indexEntry) {
-	dir := filepath.Join(home, ".jot")
-	os.MkdirAll(dir, 0755)
-	data, _ := json.MarshalIndent(index, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, "index.json"), data, 0644); err != nil {
+	dir := filepath.Join(home, ".jots")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		fatal("cannot create index directory: %v", err)
+	}
+	data, err := json.MarshalIndent(index, "", "  ")
+	if err != nil {
+		fatal("cannot encode index: %v", err)
+	}
+	temp, err := os.CreateTemp(dir, "index-*.json")
+	if err != nil {
+		fatal("cannot create temporary index: %v", err)
+	}
+	name := temp.Name()
+	path := filepath.Join(dir, "index.json")
+	mode := os.FileMode(0644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := temp.Chmod(mode); err != nil {
+		temp.Close()
+		os.Remove(name)
+		fatal("cannot set index permissions: %v", err)
+	}
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		os.Remove(name)
+		fatal("cannot write index: %v", err)
+	}
+	if err := temp.Close(); err != nil {
+		os.Remove(name)
+		fatal("cannot close index: %v", err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
 		fatal("cannot write index: %v", err)
 	}
 }
@@ -306,7 +431,7 @@ title: {{title}}
 
 func loadTemplate(home, name string) ([]byte, error) {
 	name = strings.TrimSuffix(name, ".md")
-	dir := filepath.Join(home, ".jot", "templates")
+	dir := filepath.Join(home, ".jots", "templates")
 
 	path := filepath.Join(dir, name+".md")
 	if data, err := os.ReadFile(path); err == nil {

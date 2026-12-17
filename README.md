@@ -54,6 +54,23 @@ jots mv             # move/rename a note
 jots prune          # remove stale entries from the index
 ```
 
+Filter indexed notes by project root or frontmatter tags:
+
+```text
+jots ls -p .                         # current Git project
+jots ls -p afp,iam                   # either project
+jots ls -t learning,specs           # either tag
+jots ls -p afp,iam -t learning,specs # either project and either tag
+```
+
+Without a filter, `jots ls` includes every indexed note. Outside a Git repository,
+the note's parent directory is its project root. Tags use a comma-separated
+frontmatter value, such as `tags: learning, specs`. Each tag must contain letters,
+numbers, spaces, `_`, or `-`; empty and duplicate tags are invalid. Spaces are
+accepted, but `jots` suggests replacing them with `_`. Searches refresh changed
+frontmatter in the index automatically, so no sync command is needed after editing
+an indexed note.
+
 Use `jots mv <src> <dst>` as normal `mv` UNIX command to keep the index aware.
 
 To promote a note into a project document, move it out of `jots/` with `jots mv`,
@@ -86,6 +103,25 @@ appear in the document, both frontmatter and body:
 ## Editor
 
 Uses `$EDITOR`, falls back to `$VISUAL`.
+
+## Tooling
+
+With [mise](https://mise.jdx.dev/) installed, run `mise install` to install the Go
+version declared in `go.mod`, then use:
+
+```text
+mise go:build
+mise go:install
+mise go:test
+mise swift:build
+mise swift:run
+```
+
+`mise go:build` writes the CLI to `.build/jots`.
+`mise go:install` builds it and copies it to `~/go/bin/jots`.
+
+The viewer tasks require macOS and full Xcode. They use `/Applications/Xcode.app`
+by default; set `DEVELOPER_DIR` if Xcode is installed elsewhere.
 
 ## macOS viewer
 
