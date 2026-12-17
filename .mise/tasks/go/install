@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+mkdir -p "$HOME/go/bin"
+install -m 755 .build/jots "$HOME/go/bin/jots"
