@@ -90,7 +90,7 @@ func TestRefreshMetadata(t *testing.T) {
 
 func TestSaveIndex(t *testing.T) {
 	home := t.TempDir()
-	path := filepath.Join(home, ".jot", "index.json")
+	path := filepath.Join(home, jotsDir, "index.json")
 	saveIndex(home, []indexEntry{{Path: "/first"}})
 	if err := os.Chmod(path, 0600); err != nil {
 		t.Fatal(err)

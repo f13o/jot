@@ -24,7 +24,7 @@ private struct NoteGroup: Identifiable {
 private enum NoteIndex {
     static func load() throws -> [NoteGroup] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let indexURL = URL(fileURLWithPath: home).appending(path: ".jot/index.json")
+        let indexURL = URL(fileURLWithPath: home).appending(path: ".jots/index.json")
         guard FileManager.default.fileExists(atPath: indexURL.path) else { return [] }
         let entries = try JSONDecoder().decode([IndexEntry].self, from: Data(contentsOf: indexURL))
         var groups: [String: [NoteEntry]] = [:]

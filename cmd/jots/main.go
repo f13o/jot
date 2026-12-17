@@ -15,6 +15,8 @@ import (
 	"time"
 )
 
+const jotsDir = ".jots"
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: jots <command> [args]\n\ncommands:\n  new      create a note from a template\n  add      index an existing note\n  mv       move/rename a note\n  ls       list indexed notes (-p projects, -t tags, -re pattern)\n  prune    remove stale entries from the index\n  reindex  re-index notes at a given path")
@@ -359,7 +361,7 @@ type indexEntry struct {
 }
 
 func loadIndex(home string) []indexEntry {
-	path := filepath.Join(home, ".jots", "index.json")
+	path := filepath.Join(home, jotsDir, "index.json")
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil
@@ -375,7 +377,7 @@ func loadIndex(home string) []indexEntry {
 }
 
 func saveIndex(home string, index []indexEntry) {
-	dir := filepath.Join(home, ".jots")
+	dir := filepath.Join(home, jotsDir)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		fatal("cannot create index directory: %v", err)
 	}
@@ -431,7 +433,7 @@ title: {{title}}
 
 func loadTemplate(home, name string) ([]byte, error) {
 	name = strings.TrimSuffix(name, ".md")
-	dir := filepath.Join(home, ".jots", "templates")
+	dir := filepath.Join(home, jotsDir, "templates")
 
 	path := filepath.Join(dir, name+".md")
 	if data, err := os.ReadFile(path); err == nil {

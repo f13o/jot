@@ -43,7 +43,7 @@ alias jot="jots new"
 
 ## Tidy up: Jots Index
 
-Every document you crate with jot is mapped into the Jot Index (`~/.jot/index.json`) so
+Every document you crate with jot is mapped into the Jot Index (`~/.jots/index.json`) so
 you can find later and tidy up as you need:
 
 ```text
@@ -85,7 +85,7 @@ index.
 
 ## Templates
 
-Templates live in `~/.jot/templates/`. A default template is created automatically on
+Templates live in `~/.jots/templates/`. A default template is created automatically on
 first run.
 
 Every new jot can leverage on the basic templating that runs at jot creation.
@@ -126,5 +126,5 @@ by default; set `DEVELOPER_DIR` if Xcode is installed elsewhere.
 ## macOS viewer
 
 Run the read-only SwiftUI viewer with `cd viewer && swift run JotsViewer` (macOS 14 or
-newer). It shows existing files from `~/.jot/index.json` grouped by project and renders
+newer). It shows existing files from `~/.jots/index.json` grouped by project and renders
 the selected Markdown note. Use **Recargar** to pick up changes to the index.
