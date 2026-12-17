@@ -6,13 +6,13 @@ Jot fast, tidy up later.
 
 ## Install
 
-```
+```text
 go install github.com/f13o/jots/cmd/jots@latest
 ```
 
 ## Take notes
 
-```
+```text
 jots new [flags] title 
 ```
 
@@ -23,7 +23,7 @@ jots new [flags] title
 
 ### Examples
 
-```
+```text
 jots new                            # ./jots/default.md
 jots new meeting                    # ./jots/meeting.md
 jots new file with long title       # ./jots/file-with-long-title.md
@@ -37,7 +37,7 @@ root to keep its notes together; the command does not search for a project root.
 
 ### Jot faster with an alias
 
-```
+```text
 alias jot="jots new"
 ```
 
@@ -46,7 +46,7 @@ alias jot="jots new"
 Every document you crate with jot is mapped into the Jot Index (`~/.jot/index.json`) so
 you can find later and tidy up as you need:
 
-```
+```text
 jots ls             # list indexed notes
 
 jots add            # index an existing note
@@ -86,3 +86,9 @@ appear in the document, both frontmatter and body:
 ## Editor
 
 Uses `$EDITOR`, falls back to `$VISUAL`.
+
+## macOS viewer
+
+Run the read-only SwiftUI viewer with `cd viewer && swift run JotsViewer` (macOS 14 or
+newer). It shows existing files from `~/.jot/index.json` grouped by project and renders
+the selected Markdown note. Use **Recargar** to pick up changes to the index.
